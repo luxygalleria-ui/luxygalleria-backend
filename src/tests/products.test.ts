@@ -136,6 +136,11 @@ const run = async () => {
       assert.deepStrictEqual([p.variants[0].sku, p.variants[0].stock, p.variants.length], [undefined, opened.variants[0].stock, 4], 'cleared; nothing else changed');
       const restore = await call('PUT', `/products/${id}`, { variants: asLoaded(p).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OUD-30' } : x)) }, adminT);
       assert.strictEqual(restore.status, 200, JSON.stringify(restore.json));
+      const viaNull = await call('PUT', `/products/${id}`, { variants: asLoaded(await load(id)).map((x: any, i: number) => (i === 3 ? { ...x, sku: null } : x)) }, adminT);
+      assert.strictEqual(viaNull.status, 200, JSON.stringify(viaNull.json));
+      assert.strictEqual((await load(id)).variants[3].sku, undefined, 'null clears too');
+      const back = await call('PUT', `/products/${id}`, { variants: asLoaded(await load(id)).map((x: any, i: number) => (i === 3 ? { ...x, sku: 'OUD-200' } : x)) }, adminT);
+      assert.strictEqual(back.status, 200, JSON.stringify(back.json));
       const taken = await call('PUT', `/products/${id}`, { variants: asLoaded(await load(id)).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OUD-50' } : x)) }, adminT);
       assert.deepStrictEqual([taken.status, taken.json.errors[0].code], [409, 'DUPLICATE_SKU']);
       const other = await Product.create({ name: 'Musk', category: 'Perfume', description: 'Musk', variants: [{ volume: '30ml', price: 300, offerPrice: 300, actualPrice: 300, stock: 1, weight: 0.1 }] });
