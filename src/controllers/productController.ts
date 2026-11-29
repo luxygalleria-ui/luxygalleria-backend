@@ -12,7 +12,7 @@ import { CheckoutSession } from '../models/CheckoutSession';
 
 const MAX_SKU_LENGTH = 64; // same limit as the ERP API's SKU rule (erpController)
 const MAX_STOCK = 1_000_000;
-/** Variant fields the admin product form may change on an existing variant. Never stock, stockAsOf or (here) sku. */
+/** Variant fields the admin product form may change on an existing variant. Never stock or stockAsOf; sku is handled separately. */
 const EDITABLE_VARIANT_FIELDS = ['size', 'volume', 'flavor', 'offerPrice', 'actualPrice', 'price', 'oldPrice', 'weight', 'image', 'description', 'name'] as const;
 
 /** A variant from the admin form in stored shape: legacy mirror fields kept in step, defaults as before. */
@@ -433,15 +433,17 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
       arrayFilters.push({ [`${f}._id`]: existing._id });
       for (const key of EDITABLE_VARIANT_FIELDS) if (v[key] !== undefined) sets[`variants.$[${f}].${key}`] = v[key];
 
-      // SKU: may be set once on a variant that has none; an existing ERP item code is never overwritten or cleared here.
+      // SKU is optional: set, changed (still unique catalogue-wide) or cleared. Order lines keep the SKU they were sold
+      // under, so past orders are unaffected; a cleared variant simply stops being addressable by the ERP.
       // Compared trimmed: stray spaces on a stored SKU are not a change, and a spaces-only SKU counts as none.
       const currentSku = (existing.sku || '').trim();
       if (raw.sku !== undefined && v.sku !== currentSku) {
-        if (currentSku) {
-          return errorResponse(res, 409, `${label} already has SKU "${currentSku}"; it cannot be changed or removed here`, [{ code: 'SKU_LOCKED', field: `variants.${i}.sku` }]);
+        if (v.sku) {
+          sets[`variants.$[${f}].sku`] = v.sku;
+          newSkus.push(v.sku);
+        } else {
+          unset[`variants.$[${f}].sku`] = 1;
         }
-        sets[`variants.$[${f}].sku`] = v.sku;
-        newSkus.push(v.sku);
       }
 
       // Stock: only an explicit adjustment, refused if the stock moved since the admin loaded it. Never touches stockAsOf.

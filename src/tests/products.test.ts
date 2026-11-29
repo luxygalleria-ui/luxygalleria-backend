@@ -122,16 +122,22 @@ const run = async () => {
       assert.strictEqual(p.stock, 25);
     });
 
-    await test('SKU: can be set once on a variant without one; never changed, cleared or duplicated here', async () => {
+    await test('SKU: optional; can be set, changed or cleared, never duplicated', async () => {
       const opened = await load(id);
       const set = asLoaded(opened).map((x: any, i: number) => (i === 2 ? { ...x, sku: 'OUD-100' } : x));
       assert.strictEqual((await call('PUT', `/products/${id}`, { variants: set }, adminT)).status, 200);
       let p = await load(id);
       assert.deepStrictEqual([p.variants[2].sku, String(p.variants[2]._id)], ['OUD-100', String(opened.variants[2]._id)]);
       const change = await call('PUT', `/products/${id}`, { variants: asLoaded(p).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OTHER' } : x)) }, adminT);
-      assert.deepStrictEqual([change.status, change.json.errors[0].code], [409, 'SKU_LOCKED']);
-      const clear = await call('PUT', `/products/${id}`, { variants: asLoaded(p).map((x: any, i: number) => (i === 0 ? { ...x, sku: '' } : x)) }, adminT);
-      assert.strictEqual(clear.status, 409);
+      assert.strictEqual(change.status, 200, JSON.stringify(change.json));
+      const clear = await call('PUT', `/products/${id}`, { variants: asLoaded(await load(id)).map((x: any, i: number) => (i === 0 ? { ...x, sku: '' } : x)) }, adminT);
+      assert.strictEqual(clear.status, 200, JSON.stringify(clear.json));
+      p = await load(id);
+      assert.deepStrictEqual([p.variants[0].sku, p.variants[0].stock, p.variants.length], [undefined, opened.variants[0].stock, 4], 'cleared; nothing else changed');
+      const restore = await call('PUT', `/products/${id}`, { variants: asLoaded(p).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OUD-30' } : x)) }, adminT);
+      assert.strictEqual(restore.status, 200, JSON.stringify(restore.json));
+      const taken = await call('PUT', `/products/${id}`, { variants: asLoaded(await load(id)).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OUD-50' } : x)) }, adminT);
+      assert.deepStrictEqual([taken.status, taken.json.errors[0].code], [409, 'DUPLICATE_SKU']);
       const other = await Product.create({ name: 'Musk', category: 'Perfume', description: 'Musk', variants: [{ volume: '30ml', price: 300, offerPrice: 300, actualPrice: 300, stock: 1, weight: 0.1 }] });
       const dup = await call('PUT', `/products/${other._id}`, { variants: [{ ...(await load(String(other._id))).variants[0], sku: 'OUD-30' }] }, adminT);
       assert.deepStrictEqual([dup.status, dup.json.errors[0].code], [409, 'DUPLICATE_SKU']);
@@ -153,9 +159,6 @@ const run = async () => {
       assert.strictEqual(saved.status, 200, JSON.stringify(saved.json));
       let p = await load(lid);
       assert.deepStrictEqual([p.name, p.variants[0].sku, p.variants[1].sku], ['Legacy Renamed', ' LEG-1 ', '   '], 'stored SKUs are not rewritten');
-      // A stray-space SKU is still an assigned SKU: locked
-      const change = await call('PUT', `/products/${lid}`, { variants: (await asForm()).map((x: any, i: number) => (i === 0 ? { ...x, sku: 'OTHER' } : x)) }, adminT);
-      assert.deepStrictEqual([change.status, change.json.errors[0].code], [409, 'SKU_LOCKED']);
       // ...and it counts for duplicates, trimmed, anywhere in the catalogue
       const dup = await call('PUT', `/products/${lid}`, { variants: (await asForm()).map((x: any, i: number) => (i === 1 ? { ...x, sku: 'LEG-1' } : x)) }, adminT);
       assert.deepStrictEqual([dup.status, dup.json.errors[0].code], [409, 'DUPLICATE_SKU']);
