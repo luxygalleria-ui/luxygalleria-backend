@@ -91,7 +91,7 @@ const handleGatewayPost = async (p, source) => {
     const why = !p.merchantTxnNo ? 'no merchantTxnNo' : !(0, iciciPg_1.verifyV1)(p) ? 'secureHash mismatch'
         : String(p.merchantId) !== (0, iciciPg_1.icici)().merchantId ? `unexpected merchantId ${p.merchantId}` : '';
     if (why) {
-        console.error(`ICICI ${source} REJECTED (${why}) merchantTxnNo=${p.merchantTxnNo} responseCode=${p.responseCode} keys=${Object.keys(p).sort().join(',')}`);
+        console.error(`ICICI ${source} REJECTED (${why}) merchantTxnNo=${p.merchantTxnNo} responseCode=${p.responseCode} keys=${Object.keys(p).join(',')}`); // send order, not sorted: shows how ICICI ordered what it signed
         return null;
     }
     // Every verified field is kept on the session (mode-specific ones such as paymentMode, UPI / bank references)

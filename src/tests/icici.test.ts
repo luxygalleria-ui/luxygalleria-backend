@@ -63,6 +63,12 @@ const run = async () => {
     assert.match(hashV1(req, 'k'), /^[0-9a-f]{64}$/);
     assert.ok(verifyV1(sign(req)) && !verifyV1({ ...sign(req), amount: '3.00' }) && !verifyV1({ ...req, secureHash: 'x' }));
     assert.ok(verifyV1({ ...sign(req), secureHash: sign(req).secureHash.toUpperCase() }), 'case-insensitive compare');
+    // responseCode 11 return: ICICI signs it in send order (responseCode before respDescription), not sorted
+    const f11 = { merchantId: '100000000006873', merchantTxnNo: 'LGT11', responseCode: '11', respDescription: 'Transaction cancelled' };
+    const h11 = hashV2(`${f11.merchantId}${f11.merchantTxnNo}${f11.responseCode}${f11.respDescription}`, KEY);
+    assert.ok(verifyV1({ ...f11, secureHash: h11 }), 'send-order hash accepted');
+    assert.ok(!verifyV1({ ...f11, responseCode: '0000', secureHash: h11 }), 'tampered send-order post rejected');
+    assert.ok(!verifyV1({ ...f11, secureHash: hashV2(`${f11.merchantId}${f11.merchantTxnNo}${f11.responseCode}${f11.respDescription}`, 'other') }), 'wrong key rejected');
   });
 
   await test('iciciMode: live only with BOTH URLs on the live host; uat only with BOTH on ICICI UAT; mock/other hosts = test; missing settings = not configured; the line shows no values', async () => {

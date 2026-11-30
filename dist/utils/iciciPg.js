@@ -93,17 +93,28 @@ const hmac = (msg, key) => crypto_1.default.createHmac('sha256', key).update(msg
  * Hash V1 (initiateSale, command, return URL, advices): values of every non-empty parameter, in ascending order of
  * parameter name, concatenated; HMAC-SHA256 with the merchant key; lowercase hex. secureHash itself is excluded.
  */
-const hashV1 = (params, key = (0, exports.icici)().secret) => hmac(Object.keys(params).filter((k) => k !== 'secureHash' && params[k] !== null && params[k] !== undefined && params[k] !== '')
-    .sort().map((k) => String(params[k])).join(''), key);
+const hashV1 = (params, key = (0, exports.icici)().secret, sorted = true) => {
+    const keys = Object.keys(params).filter((k) => k !== 'secureHash' && params[k] !== null && params[k] !== undefined && params[k] !== '');
+    return hmac((sorted ? keys.sort() : keys).map((k) => String(params[k])).join(''), key);
+};
 exports.hashV1 = hashV1;
 /** Hash V2 (only the APIs the spec marks "v2", sent in the `securehash` header): HMAC of the minified JSON string. */
 const hashV2 = (json, key = (0, exports.icici)().secret) => hmac(typeof json === 'string' ? json : JSON.stringify(json), key);
 exports.hashV2 = hashV2;
-/** Constant-time check of a V1 secureHash received from ICICI. */
+/**
+ * Constant-time check of a V1 secureHash received from ICICI. Sorted order (the spec) first; then the order the fields
+ * arrived in, because ICICI signs some early-failure returns (e.g. responseCode 11: merchantId, merchantTxnNo,
+ * responseCode, respDescription) in send order, which puts responseCode before respDescription. Both are HMACs over
+ * the same values with the merchant key, so neither accepts anything unsigned.
+ */
 const verifyV1 = (params, key = (0, exports.icici)().secret) => {
+    if (!key)
+        return false;
     const given = Buffer.from(String(params?.secureHash ?? '').toLowerCase());
-    const expected = Buffer.from((0, exports.hashV1)(params, key));
-    return !!key && given.length === expected.length && crypto_1.default.timingSafeEqual(given, expected);
+    return [true, false].some((sorted) => {
+        const expected = Buffer.from((0, exports.hashV1)(params, key, sorted));
+        return given.length === expected.length && crypto_1.default.timingSafeEqual(given, expected);
+    });
 };
 exports.verifyV1 = verifyV1;
 /** Unique alphanumeric merchant reference, 18 chars (ICICI max 20). */
